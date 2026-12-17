@@ -1,0 +1,6 @@
+{
+  "name": "NeracaLoka — Siklus Akuntansi & Laporan Keuangan",
+  "description": "Aplikasi interaktif siklus akuntansi lengkap dari jurnal umum, buku besar, neraca saldo, jurnal penyesuaian, neraca lajur, hingga penyusunan laporan keuangan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,434 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public role and username metadata for an authenticated Siklus Akuntansi user without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_.-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "akuntan", "manajer"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing user auth identifier email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Privileged admin membership marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "SystemBootstrap": {
+      "title": "SystemBootstrap",
+      "description": "One-time immutable marker confirming initial admin account setup has been claimed.",
+      "type": "object",
+      "properties": {
+        "claimed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["claimed", "createdAt"]
+    },
+    "AccountingPeriod": {
+      "title": "AccountingPeriod",
+      "description": "Company accounting period configuration and Chart of Accounts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "businessType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aktif", "ditutup"]
+        },
+        "accounts": {
+          "type": "array",
+          "description": "Bounded Chart of Accounts list (max 100 accounts)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "companyName",
+        "businessType",
+        "periodLabel",
+        "startDate",
+        "endDate",
+        "status",
+        "accounts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalEntryDoc": {
+      "title": "JournalEntryDoc",
+      "description": "Double-entry journal voucher (Kas Masuk, Kas Keluar, Jurnal Umum, Penyesuaian) belonging to an AccountingPeriod.",
+      "type": "object",
+      "properties": {
+        "periodId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "enum": ["UMUM", "PENYESUAIAN"]
+        },
+        "lines": {
+          "type": "array",
+          "description": "Bounded journal debit/credit lines (2 to 20 lines)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "periodId",
+        "authorId",
+        "authorName",
+        "date",
+        "ref",
+        "description",
+        "type",
+        "lines",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Complete organizational profile, tax identity, contact details, signatories, and accounting settings for the company.",
+      "type": "object",
+      "properties": {
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "legalEntity": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "businessType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "npwp": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "nib": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "establishedDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "city": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "province": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "postalCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "website": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "directorName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "directorTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "accountantName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "accountantTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "accountingStandard": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "fiscalYearStart": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "bankName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50
+        },
+        "bankAccountHolder": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "companyName",
+        "legalEntity",
+        "businessType",
+        "npwp",
+        "nib",
+        "establishedDate",
+        "address",
+        "city",
+        "province",
+        "postalCode",
+        "phone",
+        "email",
+        "website",
+        "directorName",
+        "directorTitle",
+        "accountantName",
+        "accountantTitle",
+        "accountingStandard",
+        "currency",
+        "fiscalYearStart",
+        "bankName",
+        "bankAccountNumber",
+        "bankAccountHolder",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User role and username metadata (owner or admin read; only admin can modify roles)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII storage for user auth email."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Admin role grant documents."
+    },
+    "/system/{docId}": {
+      "schema": { "$ref": "#/entities/SystemBootstrap" },
+      "description": "One-time immutable bootstrap flag confirming initial admin setup."
+    },
+    "/companyProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Singleton company profile document (profileId == 'default') storing entity details, letterhead, and report signatories."
+    },
+    "/periods/{periodId}": {
+      "schema": { "$ref": "#/entities/AccountingPeriod" },
+      "description": "Accounting period workspace and Chart of Accounts."
+    },
+    "/periods/{periodId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntryDoc" },
+      "description": "Journal entries (UMUM including Kas Masuk/Keluar, and PENYESUAIAN) scoped to a period."
+    }
+  }
+}

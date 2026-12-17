@@ -1,0 +1,419 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Allows verified accounts or Firebase Email/Password username accounts, never unverified spoofed emails
+    function isVerifiedOrPasswordUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedOrPasswordUser() && request.auth.uid == userId;
+    }
+
+    // Bootstrapped admin strictly enforces email_verified == true to block email spoofing
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'mochammadiswan@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedOrPasswordUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function userDocExists() {
+      return isVerifiedOrPasswordUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAuthorizedMember() {
+      return isAdmin() || (
+        userDocExists() &&
+        userRole() in ['admin', 'akuntan', 'manajer']
+      );
+    }
+
+    function isAccountantOrAdmin() {
+      return isAdmin() || (
+        userDocExists() &&
+        userRole() in ['admin', 'akuntan']
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 32
+        && data.username.matches('^[a-z0-9_.-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role is string && data.role in ['admin', 'akuntan', 'manajer']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data, userId) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBootstrapDoc(data) {
+      return data.keys().hasAll(['claimed', 'createdAt'])
+        && data.keys().hasOnly(['claimed', 'createdAt'])
+        && data.claimed == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompanyProfile(data) {
+      return data.keys().hasAll([
+          'companyName', 'legalEntity', 'businessType', 'npwp', 'nib', 'establishedDate',
+          'address', 'city', 'province', 'postalCode', 'phone', 'email', 'website',
+          'directorName', 'directorTitle', 'accountantName', 'accountantTitle',
+          'accountingStandard', 'currency', 'fiscalYearStart',
+          'bankName', 'bankAccountNumber', 'bankAccountHolder',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'companyName', 'legalEntity', 'businessType', 'npwp', 'nib', 'establishedDate',
+          'address', 'city', 'province', 'postalCode', 'phone', 'email', 'website',
+          'directorName', 'directorTitle', 'accountantName', 'accountantTitle',
+          'accountingStandard', 'currency', 'fiscalYearStart',
+          'bankName', 'bankAccountNumber', 'bankAccountHolder',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.legalEntity is string && data.legalEntity.size() <= 40
+        && data.businessType is string && data.businessType.size() >= 1 && data.businessType.size() <= 120
+        && data.npwp is string && data.npwp.size() <= 32
+        && data.nib is string && data.nib.size() <= 40
+        && data.establishedDate is string && data.establishedDate.size() <= 10
+        && data.establishedDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$')
+        && data.address is string && data.address.size() <= 300
+        && data.city is string && data.city.size() <= 80
+        && data.province is string && data.province.size() <= 80
+        && data.postalCode is string && data.postalCode.size() <= 16
+        && data.phone is string && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 120
+        && data.website is string && data.website.size() <= 120
+        && data.directorName is string && data.directorName.size() <= 100
+        && data.directorTitle is string && data.directorTitle.size() <= 80
+        && data.accountantName is string && data.accountantName.size() <= 100
+        && data.accountantTitle is string && data.accountantTitle.size() <= 80
+        && data.accountingStandard is string && data.accountingStandard.size() >= 1 && data.accountingStandard.size() <= 40
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 20
+        && data.fiscalYearStart is string && data.fiscalYearStart.size() >= 1 && data.fiscalYearStart.size() <= 20
+        && data.bankName is string && data.bankName.size() <= 80
+        && data.bankAccountNumber is string && data.bankAccountNumber.size() <= 50
+        && data.bankAccountHolder is string && data.bankAccountHolder.size() <= 100
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPeriod(data) {
+      return data.keys().hasAll([
+          'ownerId', 'companyName', 'businessType', 'periodLabel',
+          'startDate', 'endDate', 'status', 'accounts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'companyName', 'businessType', 'periodLabel',
+          'startDate', 'endDate', 'status', 'accounts', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.businessType is string && data.businessType.size() >= 1 && data.businessType.size() <= 120
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 60
+        && data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status is string && data.status in ['aktif', 'ditutup']
+        && data.accounts is list && data.accounts.size() > 0 && data.accounts.size() <= 100
+        && data.accounts[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, periodId) {
+      return data.keys().hasAll([
+          'periodId', 'authorId', 'authorName', 'date', 'ref',
+          'description', 'type', 'lines', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'periodId', 'authorId', 'authorName', 'date', 'ref',
+          'description', 'type', 'lines', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.periodId)
+        && data.periodId == periodId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.ref is string && data.ref.size() >= 1 && data.ref.size() <= 32
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.type is string && data.type in ['UMUM', 'PENYESUAIAN']
+        && data.lines is list && data.lines.size() >= 2 && data.lines.size() <= 20
+        && data.lines[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 0. One-time immutable system bootstrap flag (only claimed == true, zero PII)
+    match /system/{docId} {
+      allow get: if isValidId(docId) && docId == 'bootstrap';
+      allow list: if false;
+      allow create: if isValidId(docId)
+        && docId == 'bootstrap'
+        && isVerifiedOrPasswordUser()
+        && isValidBootstrapDoc(incoming())
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/system/bootstrap)
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // 1. Singleton Company Profile (shared organizational letterhead & report signatories)
+    match /companyProfiles/{profileId} {
+      allow get: if isValidId(profileId) && profileId == 'default' && isAuthorizedMember();
+      allow list: if false;
+
+      allow create: if isVerifiedOrPasswordUser()
+        && isValidId(profileId)
+        && profileId == 'default'
+        && isValidCompanyProfile(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAccountantOrAdmin();
+
+      allow update: if isVerifiedOrPasswordUser()
+        && isValidId(profileId)
+        && profileId == 'default'
+        && isValidCompanyProfile(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'legalEntity', 'businessType', 'npwp', 'nib', 'establishedDate',
+            'address', 'city', 'province', 'postalCode', 'phone', 'email', 'website',
+            'directorName', 'directorTitle', 'accountantName', 'accountantTitle',
+            'accountingStandard', 'currency', 'fiscalYearStart',
+            'bankName', 'bankAccountNumber', 'bankAccountHolder',
+            'updatedBy', 'updatedAt'
+          ])) ||
+          (isAccountantOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'legalEntity', 'businessType', 'npwp', 'nib', 'establishedDate',
+            'address', 'city', 'province', 'postalCode', 'phone', 'email', 'website',
+            'directorName', 'directorTitle', 'accountantName', 'accountantTitle',
+            'accountingStandard', 'currency', 'fiscalYearStart',
+            'bankName', 'bankAccountNumber', 'bankAccountHolder',
+            'updatedBy', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if false;
+    }
+
+    // 2. User Profiles (non-PII username & role metadata)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && resource.data.role in ['admin', 'akuntan', 'manajer'];
+
+      allow create: if isValidId(userId)
+        && isVerifiedOrPasswordUser()
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            !exists(/databases/$(database)/documents/system/bootstrap) &&
+            incoming().role == 'admin' &&
+            existsAfter(/databases/$(database)/documents/system/bootstrap) &&
+            existsAfter(/databases/$(database)/documents/admins/$(userId))
+          ) ||
+          (isOwner(userId) && incoming().role == 'manajer')
+        );
+
+      allow update: if isValidId(userId)
+        && isVerifiedOrPasswordUser()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'contact' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create, update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'contact'
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // 3. Admins Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create: if isValidId(userId)
+        && isVerifiedOrPasswordUser()
+        && isValidAdminDoc(incoming(), userId)
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (
+            userId == request.auth.uid &&
+            incoming().grantedBy == request.auth.uid &&
+            !exists(/databases/$(database)/documents/system/bootstrap) &&
+            existsAfter(/databases/$(database)/documents/system/bootstrap)
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // 4. Accounting Periods & Subcollection Entries
+    match /periods/{periodId} {
+      allow get: if isValidId(periodId) && isAuthorizedMember();
+      allow list: if isAuthorizedMember() && resource.data.status in ['aktif', 'ditutup'];
+
+      allow create: if isValidId(periodId)
+        && isAdmin()
+        && isValidPeriod(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'aktif'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(periodId)
+        && isAccountantOrAdmin()
+        && isValidPeriod(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'businessType', 'periodLabel', 'startDate', 'endDate', 'status', 'accounts', 'updatedAt'
+          ])) ||
+          (
+            existing().status == 'aktif' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'companyName', 'businessType', 'periodLabel', 'startDate', 'endDate', 'accounts', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(periodId) && isAdmin();
+
+      // Master-Gated Journal Entries Subcollection
+      match /entries/{entryId} {
+        function parentPeriod() {
+          return get(/databases/$(database)/documents/periods/$(periodId));
+        }
+
+        allow get: if isValidId(periodId) && isValidId(entryId)
+          && isAuthorizedMember()
+          && exists(/databases/$(database)/documents/periods/$(periodId));
+
+        allow list: if isAuthorizedMember()
+          && resource.data.periodId == periodId
+          && exists(/databases/$(database)/documents/periods/$(periodId));
+
+        allow create: if isValidId(periodId) && isValidId(entryId)
+          && isAccountantOrAdmin()
+          && isValidJournalEntry(incoming(), periodId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/periods/$(periodId))
+          && (isAdmin() || parentPeriod().data.status == 'aktif');
+
+        allow update: if isValidId(periodId) && isValidId(entryId)
+          && isAccountantOrAdmin()
+          && isValidJournalEntry(incoming(), periodId)
+          && incoming().periodId == existing().periodId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/periods/$(periodId))
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'ref', 'description', 'type', 'lines', 'updatedAt'
+            ])) ||
+            (
+              parentPeriod().data.status == 'aktif' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'ref', 'description', 'type', 'lines', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(periodId) && isValidId(entryId)
+          && isAccountantOrAdmin()
+          && exists(/databases/$(database)/documents/periods/$(periodId))
+          && (isAdmin() || parentPeriod().data.status == 'aktif');
+      }
+    }
+  }
+}
